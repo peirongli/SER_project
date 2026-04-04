@@ -8,6 +8,10 @@ Usage:
     python run_experiment3.py
 """
 
+# CRITICAL: Set HF mirror before any other imports
+import os
+os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
+
 import torch
 from pathlib import Path
 

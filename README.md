@@ -14,25 +14,14 @@ This project benchmarks the robustness of Chinese-specific vs. general SSL (Self
 
 ## Quick Start (Step-by-Step)
 
-### Step 1: Install Python Dependencies
-
-> **Important**: Install the CUDA version of PyTorch for GPU acceleration.
-> The plain `pip install torch` installs CPU-only on some systems.
+### Step 1: Set Up the Environment and Install Dependencies
 
 ```bash
-# Option A: Install everything in one go (RECOMMENDED for NVIDIA GPU)
-pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
-pip install -r requirements.txt
-
-# Option B: If you DON'T have an NVIDIA GPU (CPU-only, will be slow)
+# I used GPU RTX 4090D with Pytorch = 2.8.0, Python = 3.12 and CUDA = 12.8 on AutoDL
+conda create -n audio_env python=3.11
+conda activate audio_env
 pip install -r requirements.txt
 ```
-
-Verify GPU is detected:
-```bash
-python -c "import torch; print('CUDA:', torch.cuda.is_available()); print('GPU:', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'N/A')"
-```
-Expected output: `CUDA: True` and your GPU name.
 
 ### Step 2: Download the CASIA Dataset
 
@@ -59,7 +48,6 @@ Total saved: 1200 | Errors: 0
 ```
 
 ### Step 3: Prepare Noise Files
-
 Environmental noise files (`street.wav`, `cafe.wav`) should already be in `data/noise_samples/`. If not, you have two options:
 
 **Option A**: Download real environmental noise from [freesound.org](https://freesound.org) (search for "street ambiance", "cafe noise") and place them as:
@@ -70,7 +58,16 @@ data/noise_samples/cafe.wav
 
 **Option B**: The code will automatically generate synthetic colored noise as a fallback if these files are missing. This works fine for the experiments.
 
+
 ### Step 4: Run All Experiments
+Before the experiments, we can run a quick test to see if everything works:
+
+```bash
+# Run a quick 3-minute pipeline sanity check (tiny data, 2 epochs)
+python run_quick_test.py
+```
+
+If everything passes, you can directly run all experiments using (note that the models would be loaded automatically from hf-mirror.com on the first run):
 
 ```bash
 python run_all.py
@@ -82,13 +79,21 @@ This runs sequentially:
 3. **Experiment 3**: Apply spectral-gating denoising and re-evaluate
 4. **Visualizations**: Generate all figures and summary tables
 
-**Estimated runtime**:
-| GPU | Total Time |
-|-----|-----------|
-| RTX 4090 (24GB) | ~10-15 min |
-| RTX 3080 (10GB) | ~20-30 min |
-| RTX 2060 (6GB)  | ~30-40 min |
-| CPU only | ~4-6 hours |
+Or you can run them separately:
+
+```bash
+# Only Experiment 1 (must run first — trains the models)
+python run_all.py --exp 1
+
+# Only Experiment 2 (requires Exp1 checkpoints)
+python run_all.py --exp 2
+
+# Only Experiment 3 (requires Exp1 checkpoints)
+python run_all.py --exp 3
+
+# Only regenerate visualizations (after all experiments)
+python run_all.py --viz
+```
 
 ### Step 5: Check Results
 
@@ -113,27 +118,6 @@ outputs/
 └── checkpoints/
     ├── exp1_model_A_clean_best.pt       # Best Model A weights
     └── exp1_model_B_clean_best.pt       # Best Model B weights
-```
-
----
-
-## Alternative: Run Experiments Individually
-
-```bash
-# Only Experiment 1 (must run first — trains the models)
-python run_all.py --exp 1
-
-# Only Experiment 2 (requires Exp1 checkpoints)
-python run_all.py --exp 2
-
-# Only Experiment 3 (requires Exp1 checkpoints)
-python run_all.py --exp 3
-
-# Only regenerate visualizations (after all experiments)
-python run_all.py --viz
-
-# Run a quick 3-minute pipeline sanity check (tiny data, 2 epochs)
-python run_quick_test.py
 ```
 
 ---
@@ -232,63 +216,3 @@ Apply `noisereduce` spectral gating to each noisy condition, then re-evaluate.
 Tests whether a simple, off-the-shelf denoising algorithm can recover accuracy.
 
 → Same 18 evaluations, but with denoising applied first.
-
----
-
-## Key Configuration (config.py)
-
-| Parameter | Value | Description |
-|-----------|-------|-------------|
-| `SAMPLE_RATE` | 16000 | Standardized audio sample rate |
-| `MAX_DURATION_SEC` | 6.0 | Audio truncated/padded to this length |
-| `BATCH_SIZE` | 8 | Training batch size |
-| `NUM_EPOCHS` | 20 | Maximum training epochs |
-| `PATIENCE` | 5 | Early stopping patience |
-| `LEARNING_RATE` | 1e-4 | AdamW optimizer learning rate |
-| `WEIGHT_DECAY` | 1e-2 | AdamW weight decay |
-| `FREEZE_ENCODER_LAYERS` | 8 | Freeze first N of 12 transformer layers |
-| `SNR_LEVELS` | [20, 10, 0] | Signal-to-noise ratios for testing (dB) |
-| `SEED` | 42 | Random seed for reproducibility |
-
----
-
-## Troubleshooting
-
-### "CUDA not available" but I have an NVIDIA GPU
-You installed the CPU-only PyTorch. Reinstall with CUDA:
-```bash
-pip uninstall torch torchaudio -y
-pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
-```
-
-### Model download fails / times out
-The wav2vec2 models (~360MB each) are downloaded from HuggingFace on first run. If you have network issues:
-```bash
-# Set HuggingFace mirror
-export HF_ENDPOINT=https://hf-mirror.com
-
-# Or pre-download models
-python -c "from transformers import Wav2Vec2Model; Wav2Vec2Model.from_pretrained('facebook/wav2vec2-base-960h')"
-python -c "from transformers import Wav2Vec2Model; Wav2Vec2Model.from_pretrained('TencentGameMate/chinese-wav2vec2-base')"
-```
-
-### Out of GPU memory
-Reduce batch size in `config.py`:
-```python
-BATCH_SIZE = 4  # default is 8
-```
-Or freeze more layers:
-```python
-FREEZE_ENCODER_LAYERS = 10  # default is 8, max is 12
-```
-
-### Environmental noise files missing
-Not a problem — the code generates synthetic colored noise automatically as a fallback. Real noise files just give more realistic results.
-
----
-
-## Reproducibility
-
-- All random seeds fixed via `SEED = 42`
-- Speaker-independent split ensures no voice leakage between train/test
-- Results are deterministic when run on the same hardware with the same seed

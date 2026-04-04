@@ -4,7 +4,13 @@ Global Configuration for Mandarin SER Robustness Analysis
 All hyperparameters, paths, and experiment settings in one place.
 """
 
+# ============================================================
+# Hugging Face Mirror Configuration
+# ============================================================
+# CRITICAL: Set this BEFORE any imports to ensure all HF downloads use the mirror
 import os
+os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
+
 from pathlib import Path
 
 # ============================================================

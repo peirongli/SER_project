@@ -72,6 +72,12 @@ class Wav2Vec2EmotionClassifier(nn.Module):
         # Load pre-trained Wav2Vec2 backbone
         print(f"[INFO] Loading pre-trained model: {model_name}")
         self.wav2vec2 = Wav2Vec2Model.from_pretrained(model_name)
+        
+        # CRITICAL FIX: Disable mask_time_prob to prevent NaN during fine-tuning
+        # This is a known issue with wav2vec2-base-960h during fine-tuning
+        self.wav2vec2.config.mask_time_prob = 0.0
+        self.wav2vec2.config.mask_feature_prob = 0.0
+        
         hidden_size = self.wav2vec2.config.hidden_size
 
         # Classification head
